@@ -1,0 +1,38 @@
+name: cve-dylib-build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report SDK
+        run: |
+          echo "### Xcode: $(xcodebuild -version | tr '\n' ' ')"
+          xcrun --sdk iphoneos --show-sdk-path
+      - name: Build dylib
+        run: |
+          set -eo pipefail
+          cd MConfPoC
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos swiftc -emit-library -o CoreMediaPoC.dylib \
+            -target arm64-apple-ios26.0 -sdk "$SDK" \
+            MConfPoCApp.swift ContentView.swift CoreMediaPoCEntry.swift 2>&1 | tee ../build.log
+          ls -la CoreMediaPoC.dylib
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: buildlog
+          path: build.log
+      - name: Package
+        run: |
+          mkdir -p out && cp MConfPoC/CoreMediaPoC.dylib out/
+          cd out && zip -qr CoreMediaPoC.zip CoreMediaPoC.dylib
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoreMediaPoC.dylib
+          path: out/CoreMediaPoC.zip
