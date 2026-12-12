@@ -85,11 +85,15 @@ struct ContentView: View {
             if done { Text("finished — see Documents/wave4_clean_result.txt") .font(.caption) }
         }
         .padding()
+        .background(Color(uiColor: .systemBackground))
         .onAppear {
             guard !done else { return }
-            DispatchQueue.global(qos: .userInitiated).async {
-                runChain()
-                DispatchQueue.main.async { status = "done"; done = true }
+            // 延迟到首帧渲染后，避免 runChain 阻塞导致 GUI 空白
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                DispatchQueue.global(qos: .userInitiated).async {
+                    runChain()
+                    DispatchQueue.main.async { status = "done"; done = true }
+                }
             }
         }
     }
