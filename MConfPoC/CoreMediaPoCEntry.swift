@@ -7,7 +7,7 @@ import Foundation
 
 @_cdecl("CoreMediaPoCCreateViewController")
 public func CoreMediaPoCCreateViewController() -> UIViewController {
-    let host = UIHostingController(rootView: NavigationStack { ContentView() })
+    let host = UIHostingController(rootView: ContentView())
     host.title = "CoreMedia PoC"
     return host
 }
@@ -18,34 +18,43 @@ public func CoreMediaPoCVersion() -> UnsafePointer<CChar> {
     return (s as NSString).utf8String!
 }
 
-// CLI 数据命令：返回 PoC 落盘结果（不重跑、不开 GUI）。
-// 交互版 GUI 导出写 wave4_export_<ts>.txt；兼容旧版 wave4_clean_result.txt。
+// CLI 数据命令（独立于 GUI）：返回 run.log + 恢复的 bin/zip 产物，不重跑。
 private var gLastJSON: String = ""
 @_cdecl("CoreMediaPoCResultJSON")
 public func CoreMediaPoCResultJSON() -> UnsafePointer<CChar> {
     let fm = FileManager.default
-    var result = "{\"ok\":false,\"error\":\"no-result\"}"
+    var obj: [String: Any] = ["ok": false, "error": "no-result"]
     if let d = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
-        var candidates: [URL] = []
-        if let e = try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles) {
-            candidates = e.filter { $0.lastPathComponent.hasPrefix("wave4_export_") && $0.pathExtension == "txt" }
-                .sorted { (a, b) in
-                    let ta = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    let tb = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    return ta > tb
-                }
+        var result: [String: Any] = [:]
+        // 日志 run.log
+        let logURL = d.appendingPathComponent("run.log")
+        if let txt = try? String(contentsOf: logURL, encoding: .utf8) {
+            result["log"] = txt
+            result["logPath"] = logURL.path
         }
-        candidates.append(d.appendingPathComponent("wave4_clean_result.txt"))
-        for p in candidates {
-            if let txt = try? String(contentsOf: p, encoding: .utf8) {
-                let safe = txt.replacingOccurrences(of: "\\", with: "\\\\")
-                              .replacingOccurrences(of: "\"", with: "\\\"")
-                              .replacingOccurrences(of: "\n", with: "\\n")
-                result = "{\"ok\":true,\"file\":\"" + p.path + "\",\"result\":\"" + safe + "\"}"
-                break
+        // 恢复产物：<name>.bin / <name>.zip（导出的是二进制文件，不是日志）
+        var artifacts: [[String: Any]] = []
+        if let files = try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles) {
+            for u in files {
+                let ext = u.pathExtension.lowercased()
+                guard ext == "bin" || ext == "zip" else { continue }
+                let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                artifacts.append(["name": u.lastPathComponent, "size": size,
+                                  "path": u.path, "ext": ext,
+                                  "b64": (try? Data(contentsOf: u))?.base64EncodedString() ?? ""])
             }
         }
+        result["artifacts"] = artifacts
+        if result["log"] != nil || !artifacts.isEmpty {
+            result["ok"] = true
+            obj = result
+        } else {
+            obj = ["ok": false, "error": "no-result", "hint": "先在 GUI 里 Run 并导出，产物为 Documents 下的 .bin/.zip"]
+        }
     }
-    gLastJSON = result
+    if let data = try? JSONSerialization.data(withJSONObject: obj, options: []),
+       let str = String(data: data, encoding: .utf8) {
+        gLastJSON = str
+    }
     return (gLastJSON as NSString).utf8String!
 }
