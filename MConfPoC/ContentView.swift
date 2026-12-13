@@ -261,7 +261,7 @@ struct ContentView: View {
 
 // MARK: - The chain
 
-private func runChain(targetPath requestedPath: String, onLog: @escaping (String) -> Void) {
+func runChain(targetPath requestedPath: String, onLog: @escaping (String) -> Void) {
     func logLine(_ message: String) {
         globalLogger.log(message)
         onLog(message)
