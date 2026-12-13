@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var logText = ""
     @State private var showExport = false
     @State private var exportURL: URL? = nil
+    @State private var showSheet = false
 
     var body: some View {
         ScrollView {
@@ -55,8 +56,8 @@ struct ContentView: View {
             }
             .padding()
         }
-        .sheet(item: $exportURL) { url in
-            ActivityView(activityItems: [url])
+        .sheet(isPresented: $showSheet) {
+            if let u = exportURL { ActivityView(activityItems: [u]) }
         }
     }
 
@@ -76,6 +77,7 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 self.isRunning = false; self.status = "Done"; self.showExport = true
                 self.exportURL = writeExportFile()
+                self.showSheet = (self.exportURL != nil)
             }
         }
     }
@@ -83,7 +85,7 @@ struct ContentView: View {
         let el = String(format: "%+.0fs", Date().timeIntervalSince(t0))
         logText += "[\(el)] \(s)\n"
     }
-    private func exportTapped() { if let u = exportURL { exportURL = nil; DispatchQueue.main.async { self.exportURL = u } } }
+    private func exportTapped() { showSheet = (exportURL != nil) }
     private func writeExportFile() -> URL? {
         let u = docs.appendingPathComponent("wave4_export_\(Int(Date().timeIntervalSince1970)).txt")
         try? ("CoreMedia PoC — " + targetPath + "\n\n" + logText).write(to: u, atomically: true, encoding: .utf8)
