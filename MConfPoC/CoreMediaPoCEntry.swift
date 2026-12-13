@@ -58,3 +58,43 @@ public func CoreMediaPoCResultJSON() -> UnsafePointer<CChar> {
     }
     return (gLastJSON as NSString).utf8String!
 }
+
+
+// CLI：指定路径跑 PoC（同步阻塞，与 GUI 的 Run 共用同一条链）。
+// 入参 C 字符串绝对路径；返回 JSON {ok,log,artifacts:[{name,size,ext,path,b64}]}。
+private var gRunJSON: String = ""
+@_cdecl("CoreMediaPoCRun")
+public func CoreMediaPoCRun(_ pathPtr: UnsafePointer<CChar>?) -> UnsafePointer<CChar> {
+    let path = pathPtr.map { String(cString: $0) } ?? ""
+    var lines: [String] = []
+    if path.hasPrefix("/") {
+        runChain(targetPath: path) { line in lines.append(line) }
+    } else {
+        lines.append("Invalid target: enter an absolute file or directory path")
+    }
+
+    let fm = FileManager.default
+    var obj: [String: Any] = [
+        "ok": path.hasPrefix("/"),
+        "path": path,
+        "log": lines.joined(separator: "\n")
+    ]
+    if let d = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
+        var arts: [[String: Any]] = []
+        if let files = try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [], options: .skipsHiddenFiles) {
+            for u in files {
+                let ext = u.pathExtension.lowercased()
+                guard ext == "bin" || ext == "zip" else { continue }
+                let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                arts.append(["name": u.lastPathComponent, "size": size, "ext": ext,
+                             "path": u.path, "b64": (try? Data(contentsOf: u))?.base64EncodedString() ?? ""])
+            }
+        }
+        obj["artifacts"] = arts
+    }
+    if let data = try? JSONSerialization.data(withJSONObject: obj, options: []),
+       let str = String(data: data, encoding: .utf8) {
+        gRunJSON = str
+    }
+    return (gRunJSON as NSString).utf8String!
+}
